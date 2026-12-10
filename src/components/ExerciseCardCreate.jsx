@@ -1,19 +1,33 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import Card from "./ui/Card";
+import ExerciseThumbnail from "./ExerciseThumbnail";
 
+// Exercício dentro do plano do treino (criar/editar treino), com as séries alvo.
 function ExerciseCardCreate({
   exercise,
   onRemove,
   onAddSerie,
+  onRemoveSerie,
   onChangeRepetitions,
 }) {
   return (
     <Card className="p-4! gap-3! items-start!">
-      <div className="flex items-center justify-between w-full">
-        <h3 className="text-white font-semibold text-lg">{exercise.name}</h3>
+      <div className="flex items-center justify-between w-full gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <ExerciseThumbnail
+            imageUrl={exercise.imageUrl}
+            name={exercise.name}
+            size="sm"
+          />
+          <h3 className="text-white font-semibold text-lg truncate">
+            {exercise.name}
+          </h3>
+        </div>
         <button
+          type="button"
           onClick={onRemove}
           className="text-red-400 hover:text-red-300 cursor-pointer p-1"
+          aria-label={`Remover ${exercise.name} do treino`}
         >
           <Trash2 className="w-4 h-4" />
         </button>
@@ -37,9 +51,21 @@ function ExerciseCardCreate({
             <span className="text-white/40 text-xs">reps</span>
           </div>
         ))}
+        {exercise.series.length > 1 && (
+          <button
+            type="button"
+            onClick={onRemoveSerie}
+            className="flex items-center justify-center bg-zinc-900 border border-dashed border-zinc-600 hover:border-red-400/60 rounded-lg px-3 py-2 cursor-pointer transition-colors"
+            aria-label="Remover última série"
+          >
+            <Minus className="w-4 h-4 text-white/40" />
+          </button>
+        )}
         <button
+          type="button"
           onClick={onAddSerie}
           className="flex items-center justify-center bg-zinc-900 border border-dashed border-zinc-600 hover:border-[#FFCC00]/50 rounded-lg px-3 py-2 cursor-pointer transition-colors"
+          aria-label="Adicionar série"
         >
           <Plus className="w-4 h-4 text-white/40" />
         </button>

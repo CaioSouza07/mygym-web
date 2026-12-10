@@ -1,4 +1,4 @@
-import { House, Dumbbell, History, User } from "lucide-react";
+import { House, Dumbbell, BicepsFlexed, History, User } from "lucide-react";
 import NavButton from "../ui/NavButton";
 
 function BottomNavigation() {
@@ -18,6 +18,13 @@ function BottomNavigation() {
           <span className="text-xs">Treinos</span>
         </NavButton>
 
+        <NavButton
+          router="/exercises"
+          className="flex flex-col items-center gap-1"
+        >
+          <BicepsFlexed size={22} />
+          <span className="text-xs">Exercícios</span>
+        </NavButton>
         <NavButton
           router="/history"
           className="flex flex-col items-center gap-1"

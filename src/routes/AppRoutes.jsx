@@ -12,6 +12,7 @@ import WorkoutsCreatePage from "../pages/WorkoutsCreatePage";
 import EditTrainingPage from "../pages/EditTrainingPage";
 import ExecuteTrainingPage from "../pages/ExecuteTrainingPage";
 import HistoryPage from "../pages/HistoryPage";
+import ExercisesPage from "../pages/ExercisesPage";
 
 function AppRoutes() {
   return (
@@ -81,6 +82,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <ExecuteTrainingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/exercises"
+          element={
+            <ProtectedRoute>
+              <ExercisesPage />
             </ProtectedRoute>
           }
         />

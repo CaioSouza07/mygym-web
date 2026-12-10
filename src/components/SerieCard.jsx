@@ -36,7 +36,7 @@ function SerieCard({
             Alvo
           </span>
           <span className="text-sm font-semibold text-white">
-            {serie.repetitions} reps
+            {serie.repetitions ? `${serie.repetitions} reps` : "Livre"}
           </span>
         </div>
 

@@ -3,14 +3,15 @@ import { useContext, useCallback, useEffect, useState } from "react";
 import { getTrainingById } from "../services/trainingsService";
 import LayoutPage from "../components/layout/LayoutPage";
 import { Helmet } from "react-helmet-async";
-import { ArrowLeft, Trophy } from "lucide-react";
+import { ArrowLeft, Plus, Trophy } from "lucide-react";
 import ExerciseCard from "../components/ExerciseCard";
+import ExercisePicker from "../components/ExercisePicker";
 import ModalConfirmation from "../components/ModalConfirmation";
 import ModalCongratulations from "../components/ModalCongratulations";
 import Button from "../components/ui/Button";
 import Spinner from "../components/ui/Spinner";
 import AlertCard from "../components/ui/AlertCard";
-import { saveHistory } from "../services/historyService";
+import { saveSession } from "../services/sessionsService";
 import TimerTraining from "../components/TimerTraining";
 import { AuthContext } from "../contexts/Auth/AuthContext";
 import useWorkoutSession from "../hooks/useWorkoutSession";
@@ -27,13 +28,24 @@ function ExecuteTrainingPage() {
   const [openModalLeft, setOpenModalLeft] = useState(false);
   const [showCongrats, setShowCongrats] = useState(false);
   const [timestampTimer, setTimestampTimer] = useState(null);
+  const [finalSeries, setFinalSeries] = useState({ completed: 0, total: 0 });
+
+  // picker: null | { mode: "add" } | { mode: "swap", exerciseKey, name }
+  const [picker, setPicker] = useState(null);
+  const [toRemove, setToRemove] = useState(null);
 
   const navigate = useNavigate();
 
-  const { seriesState, setSeriesState, clearSession } = useWorkoutSession(
-    id,
-    training,
-  );
+  const {
+    exercises,
+    updateSerie,
+    addSerie,
+    removeLastSerie,
+    addExercise,
+    swapExercise,
+    removeExercise,
+    clearSession,
+  } = useWorkoutSession(id, training);
 
   useEffect(() => {
     async function fetchData() {
@@ -54,121 +66,56 @@ function ExecuteTrainingPage() {
     fetchData();
   }, [id]);
 
-  const handleToggleCompleted = (exerciseId, serieId) => {
-    setSeriesState((prev) => {
-      const currentSerie = prev[exerciseId]?.[serieId] ?? {
-        completed: false,
-        kg: "",
-        reps: "",
-      };
-
-      const newCompleted = !currentSerie.completed;
+  const handleToggleCompleted = useCallback(
+    (exercise, serieKey) => {
+      const serie = exercise.series.find((s) => s.key === serieKey);
+      const newCompleted = !serie.completed;
 
       if (newCompleted) {
         setTimer(true);
         setTimestampTimer(Date.now());
       }
 
-      return {
-        ...prev,
-        [exerciseId]: {
-          ...(prev[exerciseId] ?? {}),
-          [serieId]: {
-            ...currentSerie,
-            completed: newCompleted,
-          },
-        },
-      };
-    });
+      updateSerie(exercise.key, serieKey, { completed: newCompleted });
+    },
+    [updateSerie],
+  );
+
+  const handleSelectFromPicker = (catalogExercise) => {
+    if (picker?.mode === "swap") {
+      swapExercise(picker.exerciseKey, catalogExercise);
+    } else {
+      addExercise(catalogExercise);
+    }
+    setPicker(null);
   };
 
-  const handleChangeKg = (exerciseId, serieId, value) => {
-    setSeriesState((prev) => {
-      const currentSerie = prev[exerciseId]?.[serieId] ?? {
-        completed: false,
-        kg: "",
-        reps: "",
-      };
+  const totalSeries = exercises.reduce((acc, ex) => acc + ex.series.length, 0);
+  const completedSeries = exercises.reduce(
+    (acc, ex) => acc + ex.series.filter((s) => s.completed).length,
+    0,
+  );
 
-      return {
-        ...prev,
-        [exerciseId]: {
-          ...(prev[exerciseId] ?? {}),
-          [serieId]: {
-            ...currentSerie,
-            kg: value,
-          },
-        },
-      };
-    });
-  };
-
-  const handleChangeReps = (exerciseId, serieId, value) => {
-    setSeriesState((prev) => {
-      const currentSerie = prev[exerciseId]?.[serieId] ?? {
-        completed: false,
-        kg: "",
-        reps: "",
-      };
-
-      return {
-        ...prev,
-        [exerciseId]: {
-          ...(prev[exerciseId] ?? {}),
-          [serieId]: {
-            ...currentSerie,
-            reps: value,
-          },
-        },
-      };
-    });
-  };
-
+  // Só vão para o histórico as séries concluídas, com reps e peso maiores que zero
   const handleExecuteTraining = async () => {
     setLoading(true);
-    const estimate1RM = (kg, reps) => kg * (1 + reps / 30);
 
     try {
       const payload = {
         trainingId: id,
-        exercises: training.exercises
-          .map((exercise) => {
-            const seriesData = exercise.series.map((serie) => {
-              const state = seriesState[exercise.id]?.[serie.id];
-              return {
-                serieId: serie.id,
-                order: serie.order,
-                targetReps: serie.repetitions,
-                actualReps: state?.reps || null,
-                kg: state?.kg || null,
-                completed: state?.completed || false,
-              };
-            });
-
-            const completedSeries = seriesData.filter(
-              (s) =>
-                s.completed && s.kg != null && s.kg > 0 && s.actualReps != null,
-            );
-
-            let weight = 0;
-            if (completedSeries.length > 0) {
-              const best = completedSeries.reduce(
-                (acc, s) => {
-                  const score = estimate1RM(s.kg, s.actualReps);
-                  return score > acc.score ? { score, kg: s.kg } : acc;
-                },
-                { score: -Infinity, kg: 0 },
-              );
-
-              weight = best.kg; // salva o PESO da melhor série, não o 1RM calculado
-            }
-
-            return {
-              exerciseId: exercise.id,
-              weight,
-            };
-          })
-          .filter((exercise) => exercise.weight > 0),
+        exercises: exercises
+          .map((exercise) => ({
+            exerciseId: exercise.exerciseId,
+            series: exercise.series
+              .filter(
+                (s) => s.completed && Number(s.kg) > 0 && Number(s.reps) > 0,
+              )
+              .map((s) => ({
+                repetitions: Number(s.reps),
+                weight: Number(s.kg),
+              })),
+          }))
+          .filter((exercise) => exercise.series.length > 0),
       };
 
       if (payload.exercises.length === 0) {
@@ -177,7 +124,8 @@ function ExecuteTrainingPage() {
         );
       }
 
-      await saveHistory({ exercises: payload.exercises });
+      await saveSession(payload);
+      setFinalSeries({ completed: completedSeries, total: totalSeries });
       clearSession();
       setShowCongrats(true);
     } catch (err) {
@@ -187,17 +135,10 @@ function ExecuteTrainingPage() {
     }
   };
 
-  const totalSeries =
-    training?.exercises.reduce((acc, ex) => acc + ex.series.length, 0) || 0;
-  const completedSeries = Object.values(seriesState).reduce(
-    (acc, exercise) =>
-      acc + Object.values(exercise).filter((s) => s.completed).length,
-    0,
-  );
-
   const handleGoHome = useCallback(() => {
     navigate("/");
   }, [navigate]);
+
   return (
     <LayoutPage>
       <Helmet>
@@ -233,22 +174,42 @@ function ExecuteTrainingPage() {
         />
       )}
 
-      {training?.exercises.map((exercise) => (
+      {exercises.map((exercise) => (
         <ExerciseCard
-          key={exercise.id}
+          key={exercise.key}
           exercise={exercise}
-          seriesState={seriesState[exercise.id] || {}}
-          onToggleCompleted={(serieId) =>
-            handleToggleCompleted(exercise.id, serieId)
+          onToggleCompleted={(serieKey) =>
+            handleToggleCompleted(exercise, serieKey)
           }
-          onChangeKg={(serieId, value) =>
-            handleChangeKg(exercise.id, serieId, value)
+          onChangeKg={(serieKey, value) =>
+            updateSerie(exercise.key, serieKey, { kg: value })
           }
-          onChangeReps={(serieId, value) =>
-            handleChangeReps(exercise.id, serieId, value)
+          onChangeReps={(serieKey, value) =>
+            updateSerie(exercise.key, serieKey, { reps: value })
           }
+          onAddSerie={() => addSerie(exercise.key)}
+          onRemoveSerie={() => removeLastSerie(exercise.key)}
+          onSwap={() =>
+            setPicker({
+              mode: "swap",
+              exerciseKey: exercise.key,
+              name: exercise.name,
+            })
+          }
+          onRemove={() => setToRemove(exercise)}
         />
       ))}
+
+      {training && (
+        <Button
+          variant="secondary"
+          className="gap-2"
+          onClick={() => setPicker({ mode: "add" })}
+        >
+          <Plus size={18} />
+          Adicionar exercício
+        </Button>
+      )}
 
       <Button className="max-w-1/2 gap-2" onClick={() => setOpenModal(true)}>
         <Trophy size={18} />
@@ -259,6 +220,34 @@ function ExecuteTrainingPage() {
       <AlertCard show={!!error} onClose={() => setError(false)}>
         {error}
       </AlertCard>
+
+      {picker && (
+        <ExercisePicker
+          title={
+            picker.mode === "swap"
+              ? `Trocar ${picker.name} por...`
+              : "Adicionar exercício"
+          }
+          excludeIds={exercises.map((exercise) => exercise.exerciseId)}
+          onSelect={handleSelectFromPicker}
+          onClose={() => setPicker(null)}
+        />
+      )}
+
+      {toRemove && (
+        <ModalConfirmation
+          handleYes={() => {
+            removeExercise(toRemove.key);
+            setToRemove(null);
+          }}
+          handleClose={() => setToRemove(null)}
+          handleNo={() => setToRemove(null)}
+          title="Remover exercício?"
+          description={`“${toRemove.name}” sai só deste treino de hoje. O plano do treino não muda.`}
+          yesText="Remover"
+        />
+      )}
+
       {openModal && (
         <ModalConfirmation
           handleYes={() => {
@@ -292,8 +281,8 @@ function ExecuteTrainingPage() {
         open={showCongrats}
         onClose={handleGoHome}
         onGoHome={handleGoHome}
-        completedSeries={completedSeries}
-        totalSeries={totalSeries}
+        completedSeries={finalSeries.completed}
+        totalSeries={finalSeries.total}
       />
     </LayoutPage>
   );

@@ -43,6 +43,7 @@ function Header() {
         <div className="hidden lg:flex items-center text-zinc-600 text-xl gap-6 font-medium ">
           <NavButton router="/">Home</NavButton>
           <NavButton router="/workouts">Treinos</NavButton>
+          <NavButton router="/exercises">Exercícios</NavButton>
           <NavButton router="/history">Histórico</NavButton>
         </div>
         <NavButton router="/profile">

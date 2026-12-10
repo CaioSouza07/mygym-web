@@ -1,8 +1,9 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import LayoutPage from "../components/layout/LayoutPage";
 import { Helmet } from "react-helmet-async";
 import MenuDropdown from "../components/ui/MenuDropdown";
-import { TrainingContext } from "../contexts/Training/TrainingContext";
+import MuscleGroupFilter from "../components/MuscleGroupFilter";
+import { useExercises } from "../hooks/useExercises";
 import { getHistoryExercise } from "../services/historyService";
 import Spinner from "../components/ui/Spinner";
 import HistoryCard from "../components/HistoryCard";
@@ -13,9 +14,30 @@ import LoadProgressionChart from "../components/LoadProgressionChart";
 const PAGE_SIZE = 10;
 
 function HistoryPage() {
-  const { exercises } = useContext(TrainingContext);
+  // Exercícios do catálogo, inclusive os inativos: o histórico deles continua disponível
+  const { exercises, muscleGroups } = useExercises();
 
-  const [exerciseView, setExerciseView] = useState(exercises[0]?.id ?? "");
+  const [groupId, setGroupId] = useState(null);
+  const [selectedId, setSelectedId] = useState("");
+
+  const options = useMemo(
+    () =>
+      exercises
+        .filter(
+          (exercise) =>
+            !groupId || exercise.muscleGroups.some((g) => g.id === groupId),
+        )
+        .map((exercise) => ({
+          id: exercise.id,
+          name: exercise.active ? exercise.name : `${exercise.name} (inativo)`,
+        })),
+    [exercises, groupId],
+  );
+
+  // Se o selecionado saiu do filtro (ou nada foi escolhido ainda), usa o primeiro da lista
+  const exerciseView = options.some((option) => option.id === selectedId)
+    ? selectedId
+    : (options[0]?.id ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [historyExercise, setHistoryExercise] = useState([]);
@@ -65,7 +87,8 @@ function HistoryPage() {
   }
 
   const selectedExercise = exercises.find((ex) => ex.id === exerciseView);
-  const isEmpty = !loading && !error && historyExercise?.length === 0;
+  const isEmpty =
+    !loading && !error && (!exerciseView || historyExercise?.length === 0);
 
   return (
     <LayoutPage>
@@ -75,13 +98,18 @@ function HistoryPage() {
       <h1 className="text-white text-2xl font-semibold w-full">
         Histórico de Treinos
       </h1>
-      <div className="flex flex-col w-full">
+      <div className="flex flex-col w-full gap-2">
         <h2 className="text-lg text-[#858385] font-medium">Exercício</h2>
+        <MuscleGroupFilter
+          muscleGroups={muscleGroups}
+          value={groupId}
+          onChange={setGroupId}
+        />
         <MenuDropdown
           id="exercise"
-          options={exercises}
+          options={options}
           value={exerciseView}
-          onChange={(e) => setExerciseView(e.target.value)}
+          onChange={(e) => setSelectedId(e.target.value)}
         />
       </div>
       {loading && <Spinner />}
